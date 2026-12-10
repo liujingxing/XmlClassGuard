@@ -27,7 +27,6 @@
 
 - `XmlClassGuard`最主要的功能是混淆xml文件用到的类，故取名为`XmlClassGuard`,与[AndResGuard](https://github.com/shwenzhang/AndResGuard)、[AabResGuard](https://github.com/bytedance/AabResGuard)对应
 
-
 # 有什么用？
 
 - 弥补`ProGuard`不混淆4大组件等类问题
@@ -90,15 +89,15 @@ xmlClassGuard {
 }
 ```
 
-此时就可以在`Gradle`栏中，找到以下4个任务
+在 Gradle 工具窗口的 `guard` 分组可以查看模块实际注册的任务。
 
 ![image.png](https://p9-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/7e98f0285572474182947cdfdc7c064d~tplv-k3u1fbpfcp-watermark.image?)
 
 # 任务介绍
 
-`XmlClassGuard`插件共有5个任务，分别是`findAabConstraintReferencedIds`、`findAndConstraintReferencedIds`、`moveDir`、`packageChange`及`xmlClassGuard`，这5个任务之间没有任何关系，下面将一一介绍
+插件提供类名混淆、包名修改、目录移动、同名类型扫描和两种约束布局 ID 扫描任务。
 
-配置 `productFlavors` 后，可以按构建类型一次处理所有已启用的渠道，也可以按完整变体名处理单个渠道。以下以 `:app` 模块和 `huawei` 渠道为例。
+配置 `productFlavors` 后，以下三类改写任务可以按构建类型一次处理所有已启用的渠道，也可以按完整变体名处理单个渠道。以下以 `:app` 模块和 `huawei` 渠道为例。
 
 | 任务 | 所有 Debug 渠道 | 所有 Release 渠道 | 单个 Debug 渠道 |
 | --- | --- | --- | --- |
@@ -250,6 +249,14 @@ class mapping:
 
 可以看到，包名完全是根据自定义生成的结果，而类名便从`Z`开始，依次递增`Z BA BC ...`, 这里可以把类名看成26进制的字符串依次递增
 
+
+## 7、findDuplicateFile
+
+在改写源码前，可用 `./gradlew :app:findDuplicateFileDebug` 检查同名类型。配置了渠道时，请使用完整的变体任务名，例如 `./gradlew :app:findDuplicateFileHuaweiDebug`。
+
+任务跨模块读取该变体参与构建的 Java、Kotlin 和 AIDL 源集，报告短名相同、全限定名不同的顶层类型。例如，`fixture.app.Book` 和 `fixture.library.Book` 会出现在同一组，输出同时包含源码路径。同一全限定名的 Java 实现和 AIDL Parcelable 声明归为同一类型。
+
+扫描是只读的。它关注本地源码的顶层声明，KMP 库限于参与 Android 编译的源码集。
 
 # 注意事项⚠️
 

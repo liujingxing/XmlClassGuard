@@ -6,6 +6,7 @@ import com.xml.guard.entensions.GuardExtension
 import com.xml.guard.model.aabResGuard
 import com.xml.guard.model.andResGuard
 import com.xml.guard.tasks.FindConstraintReferencedIdsTask
+import com.xml.guard.tasks.FindDuplicateFileTask
 import com.xml.guard.tasks.MoveDirTask
 import com.xml.guard.tasks.PackageChangeTask
 import com.xml.guard.tasks.VariantSourceTask
@@ -19,7 +20,7 @@ import org.gradle.api.tasks.TaskProvider
 import kotlin.reflect.KClass
 
 /**
- * Android 应用模块的插件入口。通过 AGP Variant API 注册源码改写任务，
+ * Android 应用模块的插件入口。通过 AGP Variant API 注册源码扫描和改写任务，
  * 并按需将约束布局 ID 扫描接入第三方资源混淆任务。
  *
  * User: ljx
@@ -53,10 +54,12 @@ class XmlClassGuardPlugin : Plugin<Project> {
         // 无 flavor 时，完整变体和构建类型同名。用集合合并后缀，避免为同一任务追加两次。
         // 有 flavor 时，同一构建类型的各变体最终由一个任务合并处理共享源集。
         for (suffix in setOfNotNull(variantName, buildType?.replaceFirstChar { it.uppercaseChar() })) {
-            createSourceTask("xmlClassGuard$suffix", XmlClassGuardTask::class, guardExt, variant)
-            createSourceTask("packageChange$suffix", PackageChangeTask::class, guardExt, variant)
-            createSourceTask("moveDir$suffix", MoveDirTask::class, guardExt, variant)
+            createSourceTask("xmlClassGuard$suffix", XmlClassGuardTask::class, variant, guardExt)
+            createSourceTask("packageChange$suffix", PackageChangeTask::class, variant, guardExt)
+            createSourceTask("moveDir$suffix", MoveDirTask::class, variant, guardExt)
         }
+        // 同名类型必须同时能进入同一产物才相关，扫描任务只按完整变体注册。
+        createSourceTask("findDuplicateFile$variantName", FindDuplicateFileTask::class, variant)
         // 开启 AndResGuard 白名单选项时才建立依赖，普通构建无需安装该插件。
         if (guardExt.findAndConstraintReferencedIds) {
             createAndFindConstraintReferencedIdsTask(variantName)
@@ -70,16 +73,17 @@ class XmlClassGuardPlugin : Plugin<Project> {
     /**
      * 获取 [taskName] 的任务 provider，并保存 [variant] 的构建类型及渠道选择。
      * 同一构建类型任务会追加多个渠道组合。只保存字符串，让任务输入与 AGP 变体对象解耦。
+     * [params] 是任务自身需要的构造参数，扫描任务只需变体范围。
      */
     private fun <T : VariantSourceTask> Project.createSourceTask(
         taskName: String,
         taskClass: KClass<T>,
-        guardExt: GuardExtension,
         variant: ApplicationVariant,
+        vararg params: Any,
     ) {
         val buildType = variant.buildType
         val flavors = variant.productFlavors.toMap()
-        createTask(taskName, taskClass, guardExt).configure {
+        createTask(taskName, taskClass, *params).configure {
             it.buildTypeName.set(buildType)
             it.variantFlavors.add(flavors)
         }

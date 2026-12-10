@@ -23,6 +23,10 @@ GUARD_VERIFY_ASSEMBLE=true ruby plugin/src/test/fixtures/manifest-source/run-reg
 
 资源任务使用模拟任务，不代表第三方资源混淆插件自身兼容 AGP 9.5.0。脚本不对工作区中的应用执行源码修改。诊断日志写入 `/tmp/xmlguard-*.log`。
 
+## 同名类扫描回归
+
+构建插件 JAR 后运行 `ruby plugin/src/test/fixtures/manifest-source/run-duplicate-file-regression.rb`。脚本在临时工程中比较两个渠道的扫描报告，检查应用和渠道专属依赖之间的 Java、Kotlin、AIDL 同名类型、文件名与类型名不同的多个顶层声明，以及同包 Parcelable 声明的去重。执行前后校验源码、资源、构建脚本及其余项目输入的路径与内容。
+
 ## 多渠道源码改写回归
 
 构建插件 JAR 后，在仓库根目录运行：

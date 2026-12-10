@@ -10,7 +10,7 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Optional
 
 /**
- * 为直接改写源码的任务提供变体范围，单渠道任务和按构建类型执行的任务都使用此范围。
+ * 为扫描或改写源码的任务提供变体范围，单渠道任务和按构建类型执行的任务都使用此范围。
  *
  * - Author: ljx
  * - Date: 2026-12-10
