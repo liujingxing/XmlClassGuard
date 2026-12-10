@@ -23,6 +23,22 @@ GUARD_VERIFY_ASSEMBLE=true ruby plugin/src/test/fixtures/manifest-source/run-reg
 
 资源任务使用模拟任务，不代表第三方资源混淆插件自身兼容 AGP 9.5.0。脚本不对工作区中的应用执行源码修改。诊断日志写入 `/tmp/xmlguard-*.log`。
 
+## 多渠道源码改写回归
+
+构建插件 JAR 后，在仓库根目录运行：
+
+```sh
+GUARD_VERIFY_ASSEMBLE=true ruby plugin/src/test/fixtures/manifest-source/run-flavor-regression.rb
+```
+
+脚本为 `xmlClassGuard`、`moveDir`、`packageChange` 分别创建临时副本，在每个副本依次执行两次 Debug 和一次 Release 任务，另用全新副本执行 `StandardPlayStoreDebug` 单渠道任务。检查范围包括共享源码、各渠道的同名类、组合源集、变体专属 Manifest、已禁用的变体和渠道专属依赖。渠道库只声明 app 的其中一个维度，脚本验证其专属变体清单与类。
+
+- 类混淆检查复用历史映射时，已改名的类声明和外部二进制类的 XML 引用都保持正确。
+- 目录移动检查 AIDL 的包声明与文件位置。
+- 包名修改检查 namespace、R 引用、布局中的相对类名和显式 applicationId，并验证原本就使用目标 namespace 的独立库。
+
+设置 `GUARD_VERIFY_ASSEMBLE=true` 会在每步改写后构建对应变体的 APK，临时工程关闭 Release Lint。
+
 真实资源插件的兼容性结果见下表；KMP、真机运行、Release 混淆与签名发布不在此回归工程覆盖范围内。
 
 ## 本轮验证记录（2026-11-02）

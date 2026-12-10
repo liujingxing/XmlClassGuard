@@ -98,6 +98,16 @@ xmlClassGuard {
 
 `XmlClassGuard`插件共有5个任务，分别是`findAabConstraintReferencedIds`、`findAndConstraintReferencedIds`、`moveDir`、`packageChange`及`xmlClassGuard`，这5个任务之间没有任何关系，下面将一一介绍
 
+配置 `productFlavors` 后，可以按构建类型一次处理所有已启用的渠道，也可以按完整变体名处理单个渠道。以下以 `:app` 模块和 `huawei` 渠道为例。
+
+| 任务 | 所有 Debug 渠道 | 所有 Release 渠道 | 单个 Debug 渠道 |
+| --- | --- | --- | --- |
+| 类名混淆 | `:app:xmlClassGuardDebug` | `:app:xmlClassGuardRelease` | `:app:xmlClassGuardHuaweiDebug` |
+| 包名修改 | `:app:packageChangeDebug` | `:app:packageChangeRelease` | `:app:packageChangeHuaweiDebug` |
+| 目录移动 | `:app:moveDirDebug` | `:app:moveDirRelease` | `:app:moveDirHuaweiDebug` |
+
+每次任务执行会合并选中变体的源集。任务直接改写文件，其他使用 `src/main` 或同一渠道目录的变体也会看到这些修改。依赖的 Android 模块按自身声明的同名维度和 flavor 组合源集，这包括库只声明部分 app 维度的情况。通过 `matchingFallbacks` 或 `missingDimensionStrategy` 选择不同名变体时，库端的专属源集可能需要单独处理。
+
 ## 1、findAabConstraintReferencedIds/findAndConstraintReferencedIds
 
 `findAabConstraintReferencedIds`需配合[AabResGuard](https://github.com/bytedance/AabResGuard)插件使用，如果你未使用AabResGuard插件，可忽略。
@@ -138,8 +148,7 @@ xmlClassGuard {
 
 ## 3、packageChange
 
-`packageChange`是一个更改`manifest`文件里`package`属性的任务，也就是更改app包名的任务(不会更改applicationId)
-，改完后，会将更改结果，同步到其他文件中(不会更改项目结构)，配置如下：
+`packageChange` 修改模块级 `namespace`、Manifest 中已有的 `package` 属性和相关源码引用。已显式配置的 `applicationId` 会保留。如果 app 由 `namespace` 推导 `applicationId`，构建时生成的应用 ID 也会随之变化。
 
 ```gradle
 xmlClassGuard {
@@ -148,9 +157,13 @@ xmlClassGuard {
 }
 ```
 
-以上`packageChange`是一个Map对象，key为原始package属性，value为要更改的package属性，原始package属性不匹配，将更改失败
+`packageChange` 的键是原 `namespace`，值是目标 `namespace`。分别运行 Debug 和 Release 时，每次会同步选中源集的 Manifest 和代码。`namespace` 由整个模块共用，首次修改时任务会在构建脚本里记录原 `namespace`，供后续运行识别。
 
 ## 4、xmlClassGuard
+
+同一次执行中，各渠道使用同一份 mapping。
+
+如果不同渠道用本地源码和外部二进制分别提供同一全限定类名，应在独立的干净源码副本中运行各自的单变体任务。聚合任务共用一份改写结果。
 
 `xmlClassGuard`是一个混淆类的任务，该任务会检索`AndroidManifest.xml`及`navigation、layout`
 文件夹下的xml文件，找出xml文件中引用到的类，如4大组件及自定义View等，更改其`包名+类名`，并将更改的结果，同步到其他文件中，最后会将混淆映射写出到mapping文件中，配置如下：
