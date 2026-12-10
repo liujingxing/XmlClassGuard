@@ -25,7 +25,9 @@ GUARD_VERIFY_ASSEMBLE=true ruby plugin/src/test/fixtures/manifest-source/run-reg
 
 ## 同名类扫描回归
 
-构建插件 JAR 后运行 `ruby plugin/src/test/fixtures/manifest-source/run-duplicate-file-regression.rb`。脚本在临时工程中比较两个渠道的扫描报告，检查应用和渠道专属依赖之间的 Java、Kotlin、AIDL 同名类型、文件名与类型名不同的多个顶层声明，以及同包 Parcelable 声明的去重。执行前后校验源码、资源、构建脚本及其余项目输入的路径与内容。
+构建插件 JAR 后运行 `ruby plugin/src/test/fixtures/manifest-source/run-duplicate-file-regression.rb`。脚本实际执行两个单渠道任务、Debug 和 Release 聚合任务，以及无渠道模块的 Debug 任务。它按变体名核对每份报告，检查禁用变体不会出现、不同渠道独有的同名类不会互相冲突、有冲突和无冲突的变体都会输出结果。
+
+扫描样例涵盖应用与渠道专属依赖之间的 Java、Kotlin、AIDL 同名类型、文件名与类型名不同的多个顶层声明，以及同包 Parcelable 声明的去重。脚本还会比对任务执行前后的项目输入路径与内容。
 
 ## 多渠道源码改写回归
 

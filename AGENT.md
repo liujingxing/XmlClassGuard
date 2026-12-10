@@ -43,7 +43,7 @@ XmlClassGuard 是应用于 Android app 模块的 Gradle 插件。它在打包前
 - 聚合任务按启用的变体收集源集与项目依赖，然后按模块合并。同一次执行中，共享源集只处理一次。Android 依赖模块根据自身声明的同名 flavor 维度和构建类型组合源集。
 - `xmlClassGuard` 将类名改写结果写入同一份 mapping。`moveDir` 会移动已选源集的源码目录和 AIDL 目录。`packageChange` 会更新模块级 `namespace`，各变体共享该配置，显式配置的 `applicationId` 保留。
 
-`findDuplicateFile` 只读，并且每个任务对应单个完整变体，避免互斥渠道里的类型被放到同一组。
+`findDuplicateFile` 是只读任务。按构建类型注册的聚合入口依赖各已启用的完整变体任务，由各变体分别收集源集和报告同名类型，避免互斥渠道里的类型被放到同一组。
 
 ## 发布
 

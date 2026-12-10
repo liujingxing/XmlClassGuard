@@ -3,6 +3,8 @@ package com.xml.guard.tasks
 import com.xml.guard.utils.aidlDirs
 import com.xml.guard.utils.declaredTypeNames
 import com.xml.guard.utils.javaDirs
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.TaskAction
 import java.io.File
 
@@ -15,6 +17,10 @@ import java.io.File
  * Time: 13:06
  */
 abstract class FindDuplicateFileTask : VariantSourceTask() {
+
+    /** AGP 的完整变体名，作为报告标题区分同一构建类型下的不同渠道。 */
+    @get:Input
+    abstract val variantName: Property<String>
 
     /** 跨模块按类型短名分组，按全限定名和源码相对路径输出每组冲突。 */
     @TaskAction
@@ -33,7 +39,12 @@ abstract class FindDuplicateFileTask : VariantSourceTask() {
         // 同一全限定名可能由 Parcelable 的 AIDL 声明与 Java 实现共同提供，
         // 只报告存在不同全限定名的分组。
         val duplicates = groups.filterValues { it.size > 1 }
-        if (duplicates.isEmpty()) return
+        logger.lifecycle("变体 ${variantName.get()}:")
+        if (duplicates.isEmpty()) {
+            // 聚合运行时也列出无冲突的变体，便于确认实际扫描的渠道范围。
+            logger.lifecycle("未发现相同名字的类。")
+            return
+        }
 
         logger.lifecycle("发现相同名字的类:")
         for ((shortName, declarations) in duplicates) {

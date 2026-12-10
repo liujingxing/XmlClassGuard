@@ -20,11 +20,47 @@ def source_snapshot(dir)
   end.to_h
 end
 
-def scan(gradle, variant)
-  task = ":second:findDuplicateFile#{variant}"
-  output, status = Open3.capture2e(*gradle, task)
-  raise "#{task} failed\n#{output}" unless status.success?
-  output
+def parse_groups(lines)
+  groups = {}
+  group = nil
+  lines.each do |line|
+    if (heading = line.match(/^  (\w+):$/))
+      group = heading[1]
+      raise "Repeated group #{group}" if groups.key?(group)
+      groups[group] = {}
+    elsif group && (entry = line.match(/^    (\S+)\s+—\s+(.+)$/))
+      name, path = entry.captures
+      raise "Repeated entry #{name}" if groups[group].key?(name)
+      groups[group][name] = path.tr('\\', '/')
+    else
+      raise "Unexpected duplicate report line: #{line}"
+    end
+  end
+  groups
+end
+
+def verify_scan(gradle, tasks, expected)
+  tasks = Array(tasks)
+  output, status = Open3.capture2e(*gradle, *tasks)
+  raise "#{tasks.join(' ')} failed\n#{output}" unless status.success?
+  reports = {}
+  lines = output.lines.map(&:rstrip)
+  lines.each_with_index do |line, i|
+    heading = line.match(/^变体 (\S+):$/)
+    next unless heading
+    variant = heading[1]
+    raise "Repeated report for #{variant}" if reports.key?(variant)
+    case lines[i + 1]
+    when '未发现相同名字的类。'
+      reports[variant] = {}
+    when '发现相同名字的类:'
+      reports[variant] = parse_groups(lines.drop(i + 2).take_while { |entry| entry.start_with?('  ') })
+      raise "Missing groups for #{variant}" if reports[variant].empty?
+    else
+      raise "Missing scan result for #{variant}\n#{output}"
+    end
+  end
+  raise "Incorrect reports for #{tasks.join(' ')}: #{reports.inspect}\n#{output}" unless reports == expected
 end
 
 Dir.mktmpdir('xmlguard-duplicate-') do |dir|
@@ -37,9 +73,11 @@ Dir.mktmpdir('xmlguard-duplicate-') do |dir|
               standard { dimension 'edition' }
               playStore { dimension 'channel' }
               appGallery { dimension 'channel' }
+              hidden { dimension 'channel' }
           }
           buildFeatures.aidl = true
       }
+      androidComponents.beforeVariants(androidComponents.selector().withName('standardHiddenDebug')) { it.enable = false }
       dependencies { playStoreImplementation projects.lib }
     GRADLE
   end
@@ -54,6 +92,10 @@ Dir.mktmpdir('xmlguard-duplicate-') do |dir|
   app_types = 'second/src/standardPlayStoreDebug/kotlin/reader/Models.kt'
   lib_types = 'lib/src/playStoreDebug/java/catalog/Types.java'
   api = 'second/src/main/aidl/rpc/Remote.aidl'
+  release_types = 'second/src/standardPlayStoreRelease/kotlin/reader/ReleaseTypes.kt'
+  lib_release_types = 'lib/src/playStoreRelease/java/catalog/ReleaseTypes.java'
+  gallery_ticket = 'second/src/standardAppGalleryRelease/kotlin/gallery/store/Ticket.kt'
+  gallery_pass = 'second/src/standardAppGalleryRelease/java/gallery/pass/Ticket.java'
   write_file(dir, app_types, <<~KOTLIN)
     package reader
     class Book
@@ -72,6 +114,13 @@ Dir.mktmpdir('xmlguard-duplicate-') do |dir|
   JAVA
   write_file(dir, api, "package rpc;\ninterface Remote {}\n")
   write_file(dir, 'second/src/standardAppGalleryDebug/kotlin/other/Book.kt', "package other\nclass Book\n")
+  write_file(dir, release_types, "package reader\nclass Ticket\n")
+  write_file(dir, lib_release_types, "package catalog;\nclass Ticket {}\n")
+  write_file(dir, gallery_ticket, "package gallery.store\nclass Ticket\n")
+  write_file(dir, gallery_pass, "package gallery.pass;\nclass Ticket {}\n")
+  %w[playStore appGallery].each do |channel|
+    write_file(dir, "second/src/#{channel}/kotlin/#{channel}/Channel.kt", "package #{channel}\nclass ChannelOnly\n")
+  end
   write_file(dir, 'second/src/main/java/rpc/ParcelData.java', <<~JAVA)
     package rpc;
     public class ParcelData implements android.os.Parcelable {
@@ -90,33 +139,21 @@ Dir.mktmpdir('xmlguard-duplicate-') do |dir|
 
   before = source_snapshot(dir)
   gradle = [File.join(repo, 'gradlew'), '-p', dir, "-PguardPluginJar=#{jar}", '--offline', '--console=plain']
-  output = scan(gradle, 'StandardPlayStoreDebug')
-  header = '发现相同名字的类:'
-  lines = output.lines.map(&:rstrip)
-  raise "Missing duplicate report\n#{output}" unless lines.include?(header)
-  report = lines.drop(lines.index(header) + 1).take_while { |line| line.start_with?('  ') }
-  expected = {
+  play_debug = {
     'Book' => { 'reader.Book' => app_types, 'catalog.Book' => lib_types },
     'Badge' => { 'reader.Badge' => app_types, 'catalog.Badge' => lib_types },
     'Remote' => { 'rpc.Remote' => api, 'catalog.Remote' => lib_types }
   }
-  actual = {}
-  group = nil
-  report.each do |line|
-    if (heading = line.match(/^  (\w+):$/))
-      group = heading[1]
-      raise "Repeated group #{group}" if actual.key?(group)
-      actual[group] = {}
-    elsif group && (entry = line.match(/^    (\S+)\s+—\s+(.+)$/))
-      name, path = entry.captures
-      raise "Repeated entry #{name}" if actual[group].key?(name)
-      actual[group][name] = path.tr('\\', '/')
-    else
-      raise "Unexpected duplicate report line: #{line}"
-    end
-  end
-  raise "Incorrect duplicate groups: #{actual.inspect}" unless actual == expected
-  raise 'Unselected channel dependency scanned' if scan(gradle, 'StandardAppGalleryDebug').include?(header)
+  play_release = { 'Ticket' => { 'reader.Ticket' => release_types, 'catalog.Ticket' => lib_release_types } }
+  gallery_release = { 'Ticket' => { 'gallery.store.Ticket' => gallery_ticket, 'gallery.pass.Ticket' => gallery_pass } }
+  release_reports = { 'standardPlayStoreRelease' => play_release, 'standardAppGalleryRelease' => gallery_release,
+    'standardHiddenRelease' => {} }
+  verify_scan(gradle, ':second:findDuplicateFileStandardPlayStoreDebug', 'standardPlayStoreDebug' => play_debug)
+  verify_scan(gradle, ':second:findDuplicateFileStandardAppGalleryDebug', 'standardAppGalleryDebug' => {})
+  verify_scan(gradle, ':second:findDuplicateFileDebug', 'standardPlayStoreDebug' => play_debug, 'standardAppGalleryDebug' => {})
+  verify_scan(gradle, ':second:findDuplicateFileRelease', release_reports)
+  verify_scan(gradle, %w[:second:findDuplicateFileRelease :second:findDuplicateFileStandardAppGalleryRelease], release_reports)
+  verify_scan(gradle, ':first:findDuplicateFileDebug', 'debug' => {})
   raise 'Scanning modified project files' unless source_snapshot(dir) == before
-  puts 'PASS duplicate groups, variant source sets and dependencies, read-only execution'
+  puts 'PASS independent build-type reports, single variants, unflavored project and read-only scanning'
 end

@@ -12,6 +12,7 @@ import com.xml.guard.tasks.PackageChangeTask
 import com.xml.guard.tasks.VariantSourceTask
 import com.xml.guard.tasks.XmlClassGuardTask
 import com.xml.guard.utils.AgpVersion
+import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -58,8 +59,7 @@ class XmlClassGuardPlugin : Plugin<Project> {
             createSourceTask("packageChange$suffix", PackageChangeTask::class, variant, guardExt)
             createSourceTask("moveDir$suffix", MoveDirTask::class, variant, guardExt)
         }
-        // 同名类型必须同时能进入同一产物才相关，扫描任务只按完整变体注册。
-        createSourceTask("findDuplicateFile$variantName", FindDuplicateFileTask::class, variant)
+        createDuplicateFileTasks(variant, variantName)
         // 开启 AndResGuard 白名单选项时才建立依赖，普通构建无需安装该插件。
         if (guardExt.findAndConstraintReferencedIds) {
             createAndFindConstraintReferencedIdsTask(variantName)
@@ -71,7 +71,29 @@ class XmlClassGuardPlugin : Plugin<Project> {
     }
 
     /**
-     * 获取 [taskName] 的任务 provider，并保存 [variant] 的构建类型及渠道选择。
+     * 注册 [variant] 的独立扫描任务，并让构建类型入口依赖它。
+     * 每个扫描任务单独建立类型索引，互斥变体的声明不会进入同一份报告。
+     */
+    private fun Project.createDuplicateFileTasks(variant: ApplicationVariant, variantSuffix: String) {
+        val variantName = variant.name
+        val scan = createSourceTask("findDuplicateFile$variantSuffix", FindDuplicateFileTask::class, variant)
+        scan.configure { it.variantName.set(variantName) }
+
+        // Variant API 允许没有构建类型，此时只需要完整变体入口。
+        val buildType = variant.buildType ?: return
+        val buildTypeSuffix = buildType.replaceFirstChar { it.uppercaseChar() }
+        // 无 flavor 时两个入口同名，扫描任务已经可以直接执行。
+        if (buildTypeSuffix == variantSuffix) return
+
+        createTask("findDuplicateFile$buildTypeSuffix", DefaultTask::class).configure {
+            it.group = "guard"
+            it.description = "Scans each enabled $buildType variant for duplicate type names."
+            it.dependsOn(scan)
+        }
+    }
+
+    /**
+     * 返回 [taskName] 的任务 provider，并保存 [variant] 的构建类型及渠道选择。
      * 同一构建类型任务会追加多个渠道组合。只保存字符串，让任务输入与 AGP 变体对象解耦。
      * [params] 是任务自身需要的构造参数，扫描任务只需变体范围。
      */
@@ -80,13 +102,15 @@ class XmlClassGuardPlugin : Plugin<Project> {
         taskClass: KClass<T>,
         variant: ApplicationVariant,
         vararg params: Any,
-    ) {
+    ): TaskProvider<T> {
         val buildType = variant.buildType
         val flavors = variant.productFlavors.toMap()
-        createTask(taskName, taskClass, *params).configure {
+        val task = createTask(taskName, taskClass, *params)
+        task.configure {
             it.buildTypeName.set(buildType)
             it.variantFlavors.add(flavors)
         }
+        return task
     }
 
     /**

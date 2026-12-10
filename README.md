@@ -97,15 +97,16 @@ xmlClassGuard {
 
 插件提供类名混淆、包名修改、目录移动、同名类型扫描和两种约束布局 ID 扫描任务。
 
-配置 `productFlavors` 后，以下三类改写任务可以按构建类型一次处理所有已启用的渠道，也可以按完整变体名处理单个渠道。以下以 `:app` 模块和 `huawei` 渠道为例。
+配置 `productFlavors` 后，可以按构建类型一次处理所有已启用的渠道，也可以按完整变体名处理单个渠道。以下以 `:app` 模块和 `huawei` 渠道为例。
 
 | 任务 | 所有 Debug 渠道 | 所有 Release 渠道 | 单个 Debug 渠道 |
 | --- | --- | --- | --- |
 | 类名混淆 | `:app:xmlClassGuardDebug` | `:app:xmlClassGuardRelease` | `:app:xmlClassGuardHuaweiDebug` |
 | 包名修改 | `:app:packageChangeDebug` | `:app:packageChangeRelease` | `:app:packageChangeHuaweiDebug` |
 | 目录移动 | `:app:moveDirDebug` | `:app:moveDirRelease` | `:app:moveDirHuaweiDebug` |
+| 同名类型扫描 | `:app:findDuplicateFileDebug` | `:app:findDuplicateFileRelease` | `:app:findDuplicateFileHuaweiDebug` |
 
-每次任务执行会合并选中变体的源集。任务直接改写文件，其他使用 `src/main` 或同一渠道目录的变体也会看到这些修改。依赖的 Android 模块按自身声明的同名维度和 flavor 组合源集，这包括库只声明部分 app 维度的情况。通过 `matchingFallbacks` 或 `missingDimensionStrategy` 选择不同名变体时，库端的专属源集可能需要单独处理。
+源码改写任务会合并选中变体的源集。任务直接改写文件，其他使用 `src/main` 或同一渠道目录的变体也会看到这些修改。依赖的 Android 模块按自身声明的同名维度和 flavor 组合源集，这包括库只声明部分 app 维度的情况。通过 `matchingFallbacks` 或 `missingDimensionStrategy` 选择不同名变体时，库端的专属源集可能需要单独处理。
 
 ## 1、findAabConstraintReferencedIds/findAndConstraintReferencedIds
 
@@ -252,7 +253,7 @@ class mapping:
 
 ## 7、findDuplicateFile
 
-在改写源码前，可用 `./gradlew :app:findDuplicateFileDebug` 检查同名类型。配置了渠道时，请使用完整的变体任务名，例如 `./gradlew :app:findDuplicateFileHuaweiDebug`。
+在改写源码前，运行 `./gradlew :app:findDuplicateFileDebug` 可检查所有启用的 Debug 渠道，Release 使用 `./gradlew :app:findDuplicateFileRelease`。按构建类型运行时，任务为每个启用的变体单独扫描并输出报告，互斥渠道的声明不会合并。只检查一个渠道时，使用完整的变体任务名，例如 `./gradlew :app:findDuplicateFileHuaweiDebug`。
 
 任务跨模块读取该变体参与构建的 Java、Kotlin 和 AIDL 源集，报告短名相同、全限定名不同的顶层类型。例如，`fixture.app.Book` 和 `fixture.library.Book` 会出现在同一组，输出同时包含源码路径。同一全限定名的 Java 实现和 AIDL Parcelable 声明归为同一类型。
 
